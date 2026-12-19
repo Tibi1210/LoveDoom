@@ -107,14 +107,14 @@ local function drawWall(x1, x2, b1, b2, t1, t2, s, w, frontBack)
     --wall texture
     local wt = walls[w].wt --int
 
-    ------------------------------------------------------
-    local ht = 0                                                --float
-    local ht_step = textures[wt].width * walls[w].u / (x2 - x1) --float
-    ------------------------------------------------------
-
     local dyb = math.floor(b2 - b1) --int
     local dyt = math.floor(t2 - t1) --int
-    local dx = math.floor(x2 - x1)  --int
+    local dx = math.floor(x2 - x1); if dx == 0 then dx = 1 end --int
+    ------------------------------------------------------
+    local ht = 0                                                --float
+    local ht_step = textures[wt].width * walls[w].u / dx        --float
+    ------------------------------------------------------
+
 
     if dx == 0 then dx = 1 end
 
@@ -128,14 +128,18 @@ local function drawWall(x1, x2, b1, b2, t1, t2, s, w, frontBack)
     if x1 > SW then x1 = SW end
     if x2 > SW then x2 = SW end
 
-    for x = x1, x2 do
+    -- Skip walls that are completely off-screen or back-facing
+    if x1 >= x2 then return end
+
+    for x = x1, x2 - 1 do
         x = math.floor(x)
         local y1 = math.floor(dyb * (x - xs + 0.5) / dx + b1) --int
         local y2 = math.floor(dyt * (x - xs + 0.5) / dx + t1) --int
 
         -------------------------------------------------------
         local vt = 0                                                 --float
-        local vt_step = textures[wt].height * walls[w].v / (y2 - y1) --float
+        local dy = math.floor(y2 - y1); if dy == 0 then dy = 1 end   --int
+        local vt_step = textures[wt].height * walls[w].v / dy        --float
         -------------------------------------------------------
 
         if y1 < 0 then
@@ -154,17 +158,16 @@ local function drawWall(x1, x2, b1, b2, t1, t2, s, w, frontBack)
                 sectors[s].surf[x] = y2
             end
             -------------------------------------------------------------------
-            for y = y1, y2 do
+            for y = y1, y2 -1 do
                 --drawPixel(x, y, 0, 255, 0)
-                local pixel = math.floor(textures[wt].height - (math.floor(vt) % textures[wt].height) - 1) * 3 *
-                textures[wt].width + (math.floor(ht) % textures[wt].width * 3)
+                local pixel = math.floor(textures[wt].height - (math.floor(vt) % textures[wt].height) - 1) * 3 * textures[wt].width + (math.floor(ht) % textures[wt].width * 3)
                 local r = textures[wt].name[pixel + 1] - walls[w].shade
                 if r < 0 then r = 0 end
                 local g = textures[wt].name[pixel + 2] - walls[w].shade
                 if g < 0 then g = 0 end
                 local b = textures[wt].name[pixel + 3] - walls[w].shade
-                if b < 0 then r = b end
-                --print("R:"..r.." G:"..g.." B:"..b)
+                if b < 0 then b = 0 end
+                -- print("R:"..r.." G:"..g.." B:"..b)
                 drawPixel(x, y, r, g, b)
                 vt = vt + vt_step
             end
@@ -197,7 +200,7 @@ local function drawWall(x1, x2, b1, b2, t1, t2, s, w, frontBack)
             local ys = math.floor(y1 - yo) --int
             local ye = math.floor(y2 - yo) --int
 
-            for y = ys, ye do
+            for y = ys, ye - 1 do
                 local z = y + lookUpDown --float
                 if z == 0 then z = 0.0001 end
 
@@ -222,33 +225,35 @@ local function drawWall(x1, x2, b1, b2, t1, t2, s, w, frontBack)
 end
 
 local function clipBehindPlayer(x1, y1, z1, x2, y2, z2)
-    local da = y1     --float
-    local db = y2     --float
-    local d = da - db --float
+    local da = y1
+    local db = y2
+    local d = da - db
     if d == 0 then d = 1 end
 
-    local s = da / (da - db) --float
-    x1 = math.floor(x1 + math.floor(s * (x2 - (x1))))
-    y1 = math.floor(y1 + math.floor(s * (y2 - (y1))))
+    local s = da / d
+    x1 = x1 + s * (x2 - x1)
+    y1 = y1 + s * (y2 - y1)
 
-    if y1 == 0 then y1 = 1 end
+    if y1 < 1 then y1 = 1 end
 
-    z1 = math.floor(z1 + math.floor(s * (z2 - (z1))))
+    z1 = z1 + s * (z2 - z1)
 
     return x1, y1, z1
 end
+
 
 local function dist(x1, y1, x2, y2)
     return math.floor(math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1))) --int
 end
 
 function love.load()
+    love.graphics.setLineStyle("rough")
     love.graphics.setDefaultFilter("nearest", "nearest", 0)
     love.keyboard.setKeyRepeat(true)
     min_dt = 1 / 35
     next_time = love.timer.getTime()
 
-    sectors, walls = mapLoader.loadMap("maps/map2")
+    sectors, walls = mapLoader.loadMap("/Users/tibi/Programming/Projects/LoveDoom/maps/map2")
 
     player.x = 433.63808305561
     player.y = 116.60143512704
@@ -336,9 +341,8 @@ function love.draw()
     local wz = {}                      --int[4]
     local CS = cosLookUp[player.angle] --float
     local SN = sinLookUp[player.angle] --float
-    local cycles = 1                   --int
-
-
+    
+    
     --order sectors by distance
     local st --sector
     for s = 1, #sectors do
@@ -350,9 +354,10 @@ function love.draw()
             end
         end
     end
-
+    
     --draw sectors
     for s = 1, #sectors do
+        local cycles = 1                   --int
         sectors[s].d = 0 --clear distance
         sectors[s].surf = {}
 
@@ -405,6 +410,7 @@ function love.draw()
 
                 -- wall distance from player
                 sectors[s].d = sectors[s].d + dist(0, 0, (wx[0] + wx[1]) / 2, (wy[0] + wy[1]) / 2)
+                
 
                 --World z height
                 wz[0] = math.floor(sectors[s].z1 - player.z + math.floor(player.look * wy[0] / 32.0)) --int
@@ -440,17 +446,16 @@ function love.draw()
                     drawWall(wx[0], wx[1], wy[0], wy[1], wy[2], wy[3], s, i, frontBack)
                 end
             end
-            sectors[s].d = math.floor(sectors[s].d / (sectors[s].we - sectors[s].ws)) --average sector distances
+            sectors[s].d = math.floor(sectors[s].d / (sectors[s].we - sectors[s].ws + 1)) --average sector distances
         end
     end
-    
+    push:finish()
     local cur_time = love.timer.getTime()
     if next_time <= cur_time then
         next_time = cur_time
         return
     end
     love.timer.sleep(next_time - cur_time)
-    push:finish()
 end
 
 function love.keypressed(key)

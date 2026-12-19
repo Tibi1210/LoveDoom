@@ -13,6 +13,7 @@ function love.conf(t)
     t.window.height = WH
     t.window.width = WW
     t.window.resizable = false
+    t.window.vsync = 0
 
     t.console = true
     
